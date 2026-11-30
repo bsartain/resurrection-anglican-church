@@ -383,11 +383,26 @@ export default async function Liturgy() {
   const sections: LiturgySection[] = resolvedServiceData.map(({ slug, title, label }) => ({ slug, title, label }));
   const serviceDate = plan ? formatServiceDate(plan) : null;
   const serviceSeason = plan?.seriesTitle || plan?.title || null;
+  //nativity.png
 
+  const setLiturgyHeroImage = () => {
+    const today = new Date();
+    const month = today.getMonth(); // 0 = Jan, 10 = Nov, 11 = Dec
+    const day = today.getDate(); // 1 - 31
+
+    // Checks if it's Nov 30, any day in Dec, or Jan 1
+    const isHolidayWindow = (month === 10 && day >= 30) || month === 11 || (month === 0 && day <= 1);
+
+    if (isHolidayWindow) {
+      return "nativity.png";
+    } else {
+      return "jesus-resurrection.jpg";
+    }
+  };
   return (
     <div className="liturgy-container">
       <LiturgyReader sections={sections} planId={plan?.id ?? null} />
-      <HeroImage image="/images/pages/jesus-resurrection.jpg">{"Liturgy"}</HeroImage>
+      <HeroImage image={`/images/pages/${setLiturgyHeroImage()}`}>{"Liturgy"}</HeroImage>
 
       {serviceSeason || serviceDate ? (
         <div className="liturgy-service-header">
