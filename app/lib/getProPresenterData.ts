@@ -55,13 +55,21 @@ export async function getPlanningCenterServicesData(): Promise<LiturgyServiceDat
 
   const authHeader = "Basic " + Buffer.from(`${appId}:${secret}`).toString("base64");
 
+  // PCO does not return `filter=future` plans in date order, so ask for it —
+  // otherwise a later Sunday can be shown ahead of a nearer one (e.g. Christmas Eve).
   const getNextSundayLiturgyId = await fetch(
-    `https://api.planningcenteronline.com/services/v2/service_types/${planningCenterId}/plans?filter=future&per_page=1&include=items`,
+    `https://api.planningcenteronline.com/services/v2/service_types/${planningCenterId}/plans?filter=future&order=sort_date&per_page=1`,
     {
       headers: { Authorization: authHeader },
       next: { revalidate: 60 },
     }
   );
+
+  // The ID field also accepts a specific plan ID (to pin a service such as the
+  // Midnight Mass when a season has several). A plan ID 404s as a service type.
+  if (getNextSundayLiturgyId.status === 404) {
+    return getPlanById(planningCenterId, authHeader);
+  }
 
   if (!getNextSundayLiturgyId.ok) {
     const body = await getNextSundayLiturgyId.text();
@@ -82,16 +90,21 @@ export async function getPlanningCenterServicesData(): Promise<LiturgyServiceDat
     return { items: [], plan: null };
   }
 
-  const plan: LiturgyPlanSummary = {
-    id: planId,
-    dates: nextPlan?.attributes?.dates ?? null,
-    title: nextPlan?.attributes?.title ?? null,
-    seriesTitle: nextPlan?.attributes?.series_title ?? null,
-    sortDate: nextPlan?.attributes?.sort_date ?? null,
-  };
+  return loadPlan(toPlanSummary(nextPlan), authHeader);
+}
 
-  // 1. Get all service types
-  const serviceTypesRes = await fetch("https://api.planningcenteronline.com/services/v2/service_types", {
+function toPlanSummary(plan: any): LiturgyPlanSummary {
+  return {
+    id: plan.id,
+    dates: plan?.attributes?.dates ?? null,
+    title: plan?.attributes?.title ?? null,
+    seriesTitle: plan?.attributes?.series_title ?? null,
+    sortDate: plan?.attributes?.sort_date ?? null,
+  };
+}
+
+async function getServiceTypeIds(authHeader: string): Promise<string[]> {
+  const serviceTypesRes = await fetch("https://api.planningcenteronline.com/services/v2/service_types?per_page=100", {
     headers: { Authorization: authHeader },
     next: { revalidate: 60 },
   });
@@ -101,7 +114,32 @@ export async function getPlanningCenterServicesData(): Promise<LiturgyServiceDat
   }
 
   const serviceTypesJson = await serviceTypesRes.json();
-  const serviceTypeIds: string[] = serviceTypesJson?.data?.map((item: any) => item.id) ?? [];
+  return serviceTypesJson?.data?.map((item: any) => item.id) ?? [];
+}
+
+// Plans are only addressable under their service type, so find the one that owns it.
+async function getPlanById(planId: string, authHeader: string): Promise<LiturgyServiceData> {
+  for (const serviceTypeId of await getServiceTypeIds(authHeader)) {
+    const res = await fetch(`https://api.planningcenteronline.com/services/v2/service_types/${serviceTypeId}/plans/${planId}`, {
+      headers: { Authorization: authHeader },
+      next: { revalidate: 60 },
+    });
+    if (res.status === 404) continue;
+    if (!res.ok) {
+      throw new Error(`Planning Center plan lookup failed for ${planId}: ${res.status} ${res.statusText}`);
+    }
+    const json = await res.json();
+    return loadPlan(toPlanSummary(json.data), authHeader, serviceTypeId);
+  }
+
+  throw new Error(`${planId} is neither a Planning Center service type ID nor a plan ID`);
+}
+
+async function loadPlan(plan: LiturgyPlanSummary, authHeader: string, knownServiceTypeId?: string): Promise<LiturgyServiceData> {
+  const planId = plan.id;
+
+  // 1. Get all service types
+  const serviceTypeIds = knownServiceTypeId ? [knownServiceTypeId] : await getServiceTypeIds(authHeader);
 
   // 2. Try each service type until we find the one that owns this plan
   for (const serviceTypeId of serviceTypeIds) {

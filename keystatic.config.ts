@@ -475,9 +475,9 @@ export default config({
       path: "content/planning-center-id",
       schema: {
         liturgyId: fields.text({
-          label: "Service Type ID",
+          label: "Service Type ID or Plan ID",
           description:
-            "Service type ID for say Lent, Ordinary Time, Holy Week, etc. can be retrieved here: https://api.planningcenteronline.com/services/v2/service_types",
+            "Service type ID for say Lent, Ordinary Time, Holy Week, etc. (shows the next upcoming service), retrieved here: https://api.planningcenteronline.com/services/v2/service_types. Or a specific plan ID to pin one service (e.g. Christmas Eve Midnight Mass); switch back to a service type ID afterwards.",
         }),
       },
     }),
