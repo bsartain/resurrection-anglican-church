@@ -19,12 +19,12 @@ interface VestryModel {
 }
 
 const vestryMembers = [
-  { name: "Joe Mester", role: "Senior Warden" },
   { name: "Kim Allman", role: "Junior Warden/Clerk" },
-  { name: "Nick Wimmer", role: "Treasurer" },
   { name: "Clinton Dix" },
   { name: "Lisa Massotti" },
   { name: "Scott Miller" },
+  { name: "Justin Hyland" },
+  { name: "Brett Sartain" },
 ];
 
 export default async function LeadershipPage() {
